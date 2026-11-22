@@ -1,7 +1,7 @@
 import { parseSrt } from './core/srt.js';
 import { layout, mix, encodeWav, sha256Hex, buildReport } from './core/timeline.js';
 import { serve } from './handoff.js';
-import { MODEL_ID, MODEL_REVISION, KOKORO_JS_VERSION, SAMPLE_RATE, TIERS, DEVICES, VOICES, DEFAULTS, PREVIEW_TEXT, VOICE_BYTES, fmtBytes, resolveArgs } from './core/models.js';
+import { MODEL_ID, MODEL_REVISION, KOKORO_JS_VERSION, SAMPLE_RATE, TIERS, DEVICES, VOICES, DEFAULTS, PREVIEW_TEXT, SPANISH_PREVIEW_TEXT, VOICE_BYTES, fmtBytes, resolveArgs } from './core/models.js';
 
 const $ = (id) => document.getElementById(id);
 const HF_BASE = `https://huggingface.co/${MODEL_ID}/resolve/main/`;
@@ -29,11 +29,11 @@ function setStatus(text, kind = '') {
 // ── selectors ──
 function fillSelectors() {
   const voice = $('voice');
-  for (const accent of ['American', 'British']) {
+  for (const accent of ['American', 'British', 'Spanish']) {
     const g = document.createElement('optgroup');
     g.label = accent;
     for (const v of VOICES.filter((x) => x.accent === accent)) {
-      const o = new Option(`${v.name} (${v.gender}, grade ${v.grade})`, v.id);
+      const o = new Option(`${v.name} (${v.gender}${v.grade ? `, grade ${v.grade}` : ''})`, v.id);
       g.append(o);
     }
     voice.append(g);
@@ -60,7 +60,10 @@ async function refreshCacheState() {
   state.cachedTiers.clear();
   state.cachedVoices.clear();
   for (const [key, t] of Object.entries(TIERS)) if (await inCache('transformers-cache', HF_BASE + 'onnx/' + t.file)) state.cachedTiers.add(key);
-  for (const v of VOICES) if (await inCache('kokoro-voices', `${HF_BASE}voices/${v.id}.bin`)) state.cachedVoices.add(v.id);
+  for (const v of VOICES) {
+    const base = v.accent === 'Spanish' ? HF_BASE.replace('/resolve/main/', `/resolve/${MODEL_REVISION}/`) : HF_BASE;
+    if (await inCache('kokoro-voices', `${base}voices/${v.id}.bin`)) state.cachedVoices.add(v.id);
+  }
   refreshUi();
 }
 
@@ -238,6 +241,7 @@ async function finish({ audio, sampleRate, dtype, device, voice, parsed }) {
   const lay = layout(parsed.cues, audio, sampleRate);
   const wav = encodeWav(mix(lay.placed, lay.total), sampleRate);
   const model = { id: MODEL_ID, revision: MODEL_REVISION, dtype, device, library: `kokoro-js@${KOKORO_JS_VERSION}`, crossOriginIsolated: self.crossOriginIsolated };
+  if (VOICES.find((v) => v.id === voice)?.accent === 'Spanish') model.phonemizer = 'espeak-phonemizer@0.2.0/es';
   const report = buildReport({ cues: parsed.cues, issues: parsed.issues, lay, sr: sampleRate, model, voice, wavSha256: await sha256Hex(wav) });
   state.result = { wav, report, lay, sr: sampleRate };
   renderResult();
@@ -359,7 +363,8 @@ async function preview() {
   refreshUi();
   setStatus(state.cachedTiers.has(tierKey) ? 'Loading model…' : `Downloading model (${fmtBytes(TIERS[tierKey].bytes)})…`, 'busy');
   try {
-    const r = await request({ type: 'preview', dtype: TIERS[tierKey].dtype, device: $('device').value, voice, text: PREVIEW_TEXT }, ['preview'], onLoadProgress);
+    const text = VOICES.find((v) => v.id === voice).accent === 'Spanish' ? SPANISH_PREVIEW_TEXT : PREVIEW_TEXT;
+    const r = await request({ type: 'preview', dtype: TIERS[tierKey].dtype, device: $('device').value, voice, text }, ['preview'], onLoadProgress);
     const url = URL.createObjectURL(new Blob([encodeWav(r.samples, r.sampleRate)], { type: 'audio/wav' }));
     const a = new Audio(url);
     a.onended = () => URL.revokeObjectURL(url);

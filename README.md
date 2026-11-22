@@ -26,7 +26,7 @@ The paper defines the four properties (fidelity, progressive disclosure, offline
 
 - **No Server Uploads**: your SRT is parsed and voiced entirely on your device
 
-- **Kokoro TTS**: an 82M-parameter model (Apache-2.0) running locally via ONNX Runtime WebAssembly, with 28 English voices (American and British, male and female) and a per-voice preview
+- **Kokoro TTS**: an 82M-parameter model (Apache-2.0) running locally via ONNX Runtime WebAssembly, with 28 English voices and two Spanish voices, plus per-voice preview
 
 - **One Full-Length Track**: every cue is placed at its absolute timestamp in a single mono WAV, so muxing is a one-line `ffmpeg` command with no filter graph
 
@@ -69,7 +69,7 @@ dub-webCLI turns a cue list into a timed audio track for free, with text that **
 Drag & drop or click to load a `.srt`, or press **Load sample**. The cue count and every issue found are listed with their source line numbers.
 
 ### ⚙ 2 · Pick a Voice and Model
-Choose one of 28 voices and press **▶ Preview** to hear a sample line. Pick a **model tier**; the download size is shown next to each tier, and the Dub button reads `Download ~93 MB & Dub` until the model is cached. Choose a **device**: `wasm` (deterministic) or `webgpu` (faster, not bit-reproducible).
+Choose a voice matching your subtitles and press **▶ Preview** to hear a sample line. Spanish voices are `ef_dora` and `em_alex`; choosing one uses Spanish eSpeak NG phonemization. Dub does not translate or detect languages. Pick a **model tier**; the download size is shown next to each tier, and the Dub button reads `Download ~93 MB & Dub` until the model is cached. Choose a **device**: `wasm` (deterministic) or `webgpu` (faster, not bit-reproducible).
 
 ### ◉ 3 · Dub
 Each cue is synthesized in order and placed at its start time. Progress shows the cue being voiced.
@@ -128,7 +128,7 @@ Milliseconds must be exactly three digits; there is no guessing. An error on one
                 "overrun": 0.54, "collides_with": 8, "overlap": 0.31, "status": "collision", "text": "…" } ] }
 ```
 
-`detail` lists every cue (`status`: `ok`, `overrun`, `collision`, `truncated`, `empty`, `zero_duration`, `negative_duration`, `overlap`). The report contains no timestamps, so it is as reproducible as the WAV.
+`detail` lists every cue (`status`: `ok`, `overrun`, `collision`, `truncated`, `empty`, `zero_duration`, `negative_duration`, `overlap`). Spanish reports also include `model.phonemizer: "espeak-phonemizer@0.2.0/es"`. The report contains no timestamps, so it is as reproducible as the WAV.
 
 ---
 
@@ -158,7 +158,7 @@ Sizes are the real file sizes at the pinned model revision (plus ~0.5 MB per voi
 dub-webCLI brings Kokoro text-to-speech to the browser via Transformers.js:
 
 1. **ONNX model**: Kokoro-82M is exported as ONNX, enabling portable inference.
-2. **Phonemizer**: text is converted to phonemes in the browser (eSpeak NG compiled to WebAssembly, inside the `kokoro-js` bundle).
+2. **Phonemizer**: English uses the existing `kokoro-js` path; Spanish uses a separately self-hosted eSpeak NG WebAssembly runtime and Spanish language data, with Kokoro-compatible phoneme conversion. The voice determines the language.
 3. **Browser execution**: the model runs in a Web Worker on ONNX Runtime WebAssembly (or WebGPU if selected).
 4. **Placement**: each cue's audio is written into one full-length buffer at its absolute start time, then encoded as 16-bit mono WAV. Nothing is stretched.
 5. **Zero network egress**: only the model weights are fetched, once, from Hugging Face, then cached.
@@ -192,7 +192,7 @@ dub-webCLI brings Kokoro text-to-speech to the browser via Transformers.js:
 2. Load the app, dub an SRT once so the model is cached, then reload and dub again.
 3. Observe **zero outbound requests** on the second run. The first run shows only the model download from `huggingface.co`. No telemetry, no analytics, no fonts or scripts from a CDN.
 
-**Self-hosted runtime:** `kokoro-js` and the ONNX Runtime wasm live in `docs/vendor/`. `npm test` fails if any host other than `huggingface.co` appears in the shipped page code.
+**Self-hosted runtime:** `kokoro-js`, Spanish eSpeak NG and the ONNX Runtime wasm live in `docs/vendor/`. `npm test` fails if any host other than `huggingface.co` appears in the shipped page code.
 
 **Data storage:**
 - Model weights and voices are cached locally in the browser's Cache Storage.
@@ -265,19 +265,21 @@ CREDITS.md                    # Model, voice and library licensing
 
 `docs/vendor/ort-wasm-simd-threaded.jsep.*` must match the `@huggingface/transformers` version inside `kokoro.web.js` (3.5.1). Do not update one without the other.
 
+The Spanish runtime is copied from the pinned `espeak-phonemizer` dependency with `npm run vendor:espeak`. Deploy the entire `docs/vendor/espeak/` tree, including `.mjs`, `.wasm`, `.json`, and `.data` files. It is loaded on first Spanish synthesis; model and voice assets still come from the pinned Hugging Face revision.
+
 The `core/` modules have no DOM dependencies, so the same parser, placement and report code runs in the page, the worker and Node.
 
 ---
 
 ## Dependencies
 
-**None at runtime** beyond the vendored `kokoro-js` bundle (Transformers.js, ONNX Runtime, phonemizer). Node.js is only used for the local dev server and tests.
+**None at runtime** beyond the vendored `kokoro-js` bundle (Transformers.js, ONNX Runtime, phonemizer) and Spanish eSpeak runtime. Node.js is only used for the local dev server, vendoring and tests.
 
 ---
 
 ## Out of Scope
 
-Time-stretching or any automatic fitting, MP3/AAC/Opus encoding (use ffmpeg), translation or multi-language (revisit with Piper), voice cloning, music/SFX/mixing, recorded-take ingestion.
+Time-stretching or any automatic fitting, MP3/AAC/Opus encoding (use ffmpeg), translation or automatic language detection, languages beyond English and Spanish, voice cloning, music/SFX/mixing, recorded-take ingestion.
 
 ---
 
@@ -293,6 +295,7 @@ dub -> opener   { webcli: 1, type: 'progress' | 'result' | 'error', id, ... }   
 ```
 
 - **Unknown values are errors.** A `voice`, `tier` or `device` that dub does not offer (or that this browser cannot run, like `webgpu` without WebGPU) is an `error` naming the valid values. Empty or absent means the default: `af_heart`, `default` (q8), `wasm`. That combination is the one dub documents as byte-reproducible, and `result.meta.report.reproducible` says whether the chosen one is.
+- Use `voice: 'ef_dora'` or `voice: 'em_alex'` for Spanish subtitle text. The `ready.voices` list advertises both with `accent: 'Spanish'`; no new protocol field is required. `tier: 'best'` selects fp32 for either language.
 - **Collisions are not sent silently.** A dub whose report is not `ok` waits for **Send to Strata anyway** (the WAV and the report with `ok: false`) or **Don't send** (an `error` naming the problem).
 - **Cancel** stops synthesis after the cue in progress and answers `error: Cancelled.`; the tool is then free for the next job. Closing the opener window cancels the running job the same way.
 - **First use downloads the model** (about 90 MB, cached per site); the window says so.

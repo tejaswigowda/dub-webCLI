@@ -1,5 +1,6 @@
 // Shared synthesis step, used by the worker (browser) and the Node tests.
-import { MAX_PHONEMES } from './models.js';
+import { MAX_PHONEMES, VOICES } from './models.js';
+import { spanishStream } from './spanish.js';
 
 const HF = 'https://huggingface.co/';
 const MAIN = `/resolve/main/`;
@@ -39,7 +40,10 @@ export async function synthesizeText(tts, TextSplitterStream, text, voice) {
   const chunks = [];
   let truncated = false;
   let sampleRate = 24000;
-  for await (const c of tts.stream(splitter, { voice })) {
+  const selected = VOICES.find((v) => v.id === voice);
+  if (!selected) throw new Error(`Unknown voice "${voice}"`);
+  const stream = selected.accent === 'Spanish' ? spanishStream(tts, splitter, voice) : tts.stream(splitter, { voice });
+  for await (const c of stream) {
     if (c.phonemes.length > MAX_PHONEMES) truncated = true;
     chunks.push(c.audio.audio);
     sampleRate = c.audio.sampling_rate;

@@ -7,7 +7,7 @@ export const KOKORO_JS_VERSION = '1.2.1';
 export const SAMPLE_RATE = 24000;
 // Kokoro truncates anything beyond ~510 phoneme tokens per chunk; the worker reports it instead of hiding it.
 export const MAX_PHONEMES = 510;
-export const VOICE_BYTES = 523264; // one voices/<name>.bin
+export const VOICE_BYTES = 522240; // one voices/<name>.bin: 510 style vectors
 
 // Sizes are the real byte counts of the files at MODEL_REVISION (HF tree API, 2026-10-25).
 export const TIERS = {
@@ -56,9 +56,12 @@ export const VOICES = [
   V('bm_lewis', 'Lewis', 'British', 'M', 'D+'),
   V('bm_daniel', 'Daniel', 'British', 'M', 'D'),
   V('bm_fable', 'Fable', 'British', 'M', 'C'),
+  V('ef_dora', 'Dora', 'Spanish', 'F', null),
+  V('em_alex', 'Alex', 'Spanish', 'M', null),
 ];
 
 export const PREVIEW_TEXT = 'The square on the hypotenuse equals the sum of the squares on the other two sides.';
+export const SPANISH_PREVIEW_TEXT = 'El cuadrado de la hipotenusa es igual a la suma de los cuadrados de los otros dos lados.';
 
 export const DEFAULTS = { voice: 'af_heart', tier: 'default', device: 'wasm' };
 

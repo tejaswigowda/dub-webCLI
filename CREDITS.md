@@ -19,12 +19,13 @@ Retrieved and verified: **2026-10-25**.
 | Retrieved | 2026-10-25 |
 | redistributed | **false** — fetched by the user's browser at run time |
 
-**Voice set** (`voices/<id>.bin`, same repo and revision, fetched on demand, `redistributed: false`): 28 voices.
+**Voice set** (`voices/<id>.bin`, same repo and revision, fetched on demand, `redistributed: false`): 30 voices.
 
 - American English, 11 F: `af_heart`, `af_alloy`, `af_aoede`, `af_bella`, `af_jessica`, `af_kore`, `af_nicole`, `af_nova`, `af_river`, `af_sarah`, `af_sky`
 - American English, 9 M: `am_adam`, `am_echo`, `am_eric`, `am_fenrir`, `am_liam`, `am_michael`, `am_onyx`, `am_puck`, `am_santa`
 - British English, 4 F: `bf_emma`, `bf_isabella`, `bf_alice`, `bf_lily`
 - British English, 4 M: `bm_george`, `bm_lewis`, `bm_daniel`, `bm_fable`
+- Spanish, 1 F and 1 M: `ef_dora`, `em_alex` (availability at pinned revision verified 2026-11-21)
 
 ## Code
 
@@ -34,6 +35,7 @@ Retrieved and verified: **2026-10-25**.
 | `@huggingface/transformers` (inlined in the bundle; ORT glue + wasm in `docs/vendor/ort-wasm-simd-threaded.jsep.*`) | 3.5.1 | Apache-2.0 | https://www.npmjs.com/package/@huggingface/transformers | **true** |
 | `onnxruntime-web` (inlined in the bundle and wasm above) | 1.22.0-dev.20250409 | MIT | https://www.npmjs.com/package/onnxruntime-web | **true** |
 | `phonemizer` (inlined in the bundle) | 1.2.1 | Apache-2.0 (wrapper) | https://www.npmjs.com/package/phonemizer | **true** |
+| `espeak-phonemizer` (Spanish runtime and language data in `docs/vendor/espeak/`) | 0.2.0 | GPL-3.0-only | https://www.npmjs.com/package/espeak-phonemizer | **true** |
 | **eSpeak NG** (compiled to wasm inside `phonemizer`, inlined in the bundle) | as bundled | **GPL-3.0-or-later** | https://github.com/espeak-ng/espeak-ng | **true** |
 
 ### Licence note: eSpeak NG is GPL-3.0
@@ -48,3 +50,4 @@ Retrieved and verified: **2026-10-25**.
 | `onnx-community/whisper-tiny.en_timestamped` (ONNX conversion of `openai/whisper-tiny.en`) | Apache-2.0 per the base model card; the conversion repo declares no licence of its own | round-trip gate D1 in `npm run test:e2e`; `redistributed: false` |
 
 Licence texts for the vendored libraries: [docs/vendor/LICENSE.kokoro-js](docs/vendor/LICENSE.kokoro-js), [docs/vendor/LICENSE.transformers](docs/vendor/LICENSE.transformers), [docs/vendor/LICENSE.phonemizer](docs/vendor/LICENSE.phonemizer). `onnxruntime-web` (MIT) and eSpeak NG (GPL-3.0, see [LICENSE](LICENSE)) have no separate copy here; their upstream licences apply.
+The Spanish runtime's licence and third-party notices are in [docs/vendor/espeak/](docs/vendor/espeak/).

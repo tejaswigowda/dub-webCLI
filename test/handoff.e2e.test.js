@@ -44,6 +44,9 @@ addEventListener('message', async (e) => {
     const wav = m.files['narration.wav'];
     row.bytes = wav.byteLength;
     row.riff = String.fromCharCode(...new Uint8Array(wav, 0, 4));
+    const pcm = new DataView(wav);
+    row.peak = 0;
+    for (let i = 44; i + 1 < wav.byteLength; i += 2) row.peak = Math.max(row.peak, Math.abs(pcm.getInt16(i, true)));
     row.sha = await hex(wav);
   }
   window.msgs.push(row);
@@ -100,9 +103,51 @@ test('ready lists the voices and the defaults (additive fields)', async () => {
   const { opener, popup } = await openPair();
   const ready = (await opener.evaluate(() => window.msgs.find((m) => m.type === 'ready')));
   assert.deepEqual(ready.defaults, DEFAULTS);
-  assert.equal(ready.voices.length, 28);
+  assert.equal(ready.voices.length, 30);
+  assert.ok(ready.voices.some((v) => v.id === 'ef_dora' && v.accent === 'Spanish'));
+  assert.ok(ready.voices.some((v) => v.id === 'em_alex' && v.accent === 'Spanish'));
   assert.deepEqual(Object.keys(ready.voices[0]).sort(), ['accent', 'gender', 'id', 'name']);
   assert.deepEqual(ready.voices[0], { id: 'af_heart', name: 'Heart', accent: 'American', gender: 'F' });
+  await opener.close();
+  await popup.close();
+});
+
+test('Spanish and English handoffs synthesize non-silent audio with best fp32', async () => {
+  const { opener, popup, errors } = await openPair();
+  const hashes = [];
+  for (const [voice, text] of [['ef_dora', '¡Hola! El niño está aquí.'], ['em_alex', '¡Hola! El niño está aquí.'], ['af_heart', 'Hello, this is a test.']]) {
+    const srt = `1\n00:00:00,000 --> 00:00:10,000\n${text}\n`;
+    await sendJob(opener, voice, { voice, tier: 'best', device: 'wasm' }, srt);
+    const result = await final(opener, voice);
+    assert.equal(result.type, 'result', JSON.stringify(result));
+    assert.equal(result.meta.voice, voice);
+    assert.equal(result.meta.report.model.dtype, 'fp32');
+    if (voice !== 'af_heart') assert.equal(result.meta.report.model.phonemizer, 'espeak-phonemizer@0.2.0/es');
+    assert.equal(result.riff, 'RIFF');
+    assert.ok(result.peak > 100, `silent output for ${voice}`);
+    assert.equal(result.meta.report.ok, true);
+    hashes.push(result.sha);
+  }
+  assert.notEqual(hashes[0], hashes[1], 'Spanish voice selection changes the audio');
+  assert.deepEqual(errors, []);
+  await opener.close();
+  await popup.close();
+});
+
+test('Spanish wasm q8 handoffs are reproducible', async () => {
+  const { opener, popup } = await openPair();
+  const srt = '1\n00:00:00,000 --> 00:00:10,000\nBuenos días, ¿cómo estás?\n';
+  const results = [];
+  for (const id of ['es1', 'es2']) {
+    await sendJob(opener, id, { voice: 'ef_dora', tier: 'default', device: 'wasm' }, srt);
+    results.push(await final(opener, id));
+  }
+  for (const result of results) {
+    assert.equal(result.type, 'result', JSON.stringify(result));
+    assert.equal(result.meta.report.reproducible, true);
+    assert.ok(result.peak > 100);
+  }
+  assert.equal(results[0].sha, results[1].sha);
   await opener.close();
   await popup.close();
 });

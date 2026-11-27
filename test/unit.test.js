@@ -6,9 +6,31 @@ import { fileURLToPath } from 'node:url';
 import { parseSrt } from '../docs/core/srt.js';
 import { layout, mix, encodeWav, buildReport, sha256Hex } from '../docs/core/timeline.js';
 import { installRevisionPin } from '../docs/core/synth.js';
+import { parseRunRequest } from '../docs/core/run.js';
 import { resolveArgs, DEFAULTS, VOICES, TIERS } from '../docs/core/models.js';
 
 const codes = (r) => r.issues.map((i) => i.code);
+
+test('URL runs parse inline SRT and validated voice, model, device, and download options', () => {
+  const srt = '1\n00:00:00,000 --> 00:00:02,000\nHello & welcome.\n';
+  assert.deepEqual(parseRunRequest(`#run=dub&srt=${encodeURIComponent(srt)}&voice=em_alex&tier=better&device=wasm&download=1`), {
+    op: 'dub', srt, voice: 'em_alex', tier: 'better', device: 'wasm', download: true,
+  });
+  assert.deepEqual(parseRunRequest('#run=dub&srt=1%0A00%3A00%3A00%2C000%20--%3E%2000%3A00%3A02%2C000%0AHello'), {
+    op: 'dub', srt: '1\n00:00:00,000 --> 00:00:02,000\nHello', ...DEFAULTS, download: false,
+  });
+  assert.equal(parseRunRequest('#ordinary=fragment'), null);
+});
+
+test('URL runs reject missing SRT, unsupported options, duplicates, and unavailable devices', () => {
+  assert.throws(() => parseRunRequest('#run=dub'), /require a non-empty srt/);
+  assert.throws(() => parseRunRequest('#run=other&srt=hi'), /Unsupported operation/);
+  assert.throws(() => parseRunRequest('#run=dub&srt=hi&unexpected=x'), /Unknown URL parameter/);
+  assert.throws(() => parseRunRequest('#run=dub&srt=hi&srt=again'), /must appear only once/);
+  assert.throws(() => parseRunRequest('#run=dub&srt=hi&voice=af_hart'), /Unknown voice/);
+  assert.throws(() => parseRunRequest('#run=dub&srt=hi&download=yes'), /download must be 1/);
+  assert.throws(() => parseRunRequest('#run=dub&srt=hi&device=webgpu', { webgpu: false }), /Unknown device/);
+});
 
 test('accepts comma and dot millis, BOM, CRLF, missing and non-sequential indices', () => {
   const r = parseSrt('\uFEFF7\r\n00:00:01,000 --> 00:00:02.500\r\nHello\r\n\r\n00:00:03,000 --> 00:00:04,000\r\nNo index\r\n\r\n2\r\n00:00:05,000 --> 00:00:06,000\r\nBack\r\n');

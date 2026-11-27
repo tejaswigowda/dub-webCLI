@@ -1,7 +1,7 @@
 // Placement, mixing, WAV encoding and report assembly. Pure ESM, no DOM.
 // No time-stretching and no rate adjustment anywhere: audio is placed as synthesized.
 
-export const TOOL = { name: 'dub.webcli.app', version: '1.0.0' };
+export const TOOL = { name: 'dub.webcli.app', version: '1.1.0' };
 
 const round3 = (x) => Math.round(x * 1000) / 1000;
 

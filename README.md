@@ -84,6 +84,10 @@ Export **`dub.wav`** and **`report.json`**. Mux with [ffmpeg-webCLI](https://git
 ffmpeg -i short.mp4 -i dub.wav -c:v copy -c:a aac -shortest out.mp4
 ```
 
+### URL runs
+
+Use `#run=dub&srt=<URL-encoded SRT>` to load and dub inline subtitle text. Optional `voice=`, `tier=`, and `device=` parameters select the same settings as the UI; `download=1` downloads both output files. The SRT stays in the URL fragment and is not sent to the app server, but it can remain in browser history or be shared with the link. The pinned model and voice are downloaded from Hugging Face on first use and cached locally. Results are published through `window.__webcli_result`; its WAV and report artifact URLs are temporary `blob:` URLs for the current page.
+
 ---
 
 ## Timing: Place Honestly, Report, Never Fit

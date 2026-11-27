@@ -1,5 +1,6 @@
 import { parseSrt } from './core/srt.js';
 import { layout, mix, encodeWav, sha256Hex, buildReport } from './core/timeline.js';
+import { parseRunRequest } from './core/run.js';
 import { serve } from './handoff.js';
 import { MODEL_ID, MODEL_REVISION, KOKORO_JS_VERSION, SAMPLE_RATE, TIERS, DEVICES, VOICES, DEFAULTS, PREVIEW_TEXT, SPANISH_PREVIEW_TEXT, VOICE_BYTES, fmtBytes, resolveArgs } from './core/models.js';
 
@@ -18,7 +19,7 @@ equals the sum of the squares on the other two sides.
 That is the Pythagorean theorem.
 `;
 
-const state = { srt: null, busy: false, result: null, lastError: null, onProgress: null, worker: null, cachedTiers: new Set(), cachedVoices: new Set() };
+const state = { srt: null, busy: false, result: null, lastError: null, onProgress: null, worker: null, wavUrl: null, reportUrl: null, cachedTiers: new Set(), cachedVoices: new Set() };
 
 // ── status helpers ──
 function setStatus(text, kind = '') {
@@ -290,6 +291,72 @@ function renderResult() {
   drawWave();
 }
 
+async function runUrlOperation() {
+  let run;
+  try {
+    run = parseRunRequest(location.hash, { webgpu: 'gpu' in navigator });
+  } catch (cause) {
+    const message = cause?.message || String(cause);
+    setStatus(`Failed: ${message}`, 'fail');
+    window.__webcli_result = { ok: false, op: 'dub', artifact: null, error: message, meta: { tool: 'dub.webcli.app' } };
+    document.body.dataset.webcliStatus = 'error';
+    return;
+  }
+  if (!run) return;
+
+  document.body.dataset.webcliStatus = 'running';
+  try {
+    loadSrt('subtitles.srt', run.srt);
+    if (state.srt.parsed.fatal) {
+      throw new Error(`The SRT is malformed: ${state.srt.parsed.issues[0]?.message ?? 'no cues could be read.'}`);
+    }
+    if (!state.srt.parsed.cues.some((cue) => cue.status === 'ok')) {
+      throw new Error('The SRT has no cue that can be synthesized.');
+    }
+    $('voice').value = run.voice;
+    $('tier').value = run.tier;
+    $('device').value = run.device;
+    refreshUi();
+    await refreshCacheState();
+    const result = await dub();
+    if (!result) throw new Error(state.lastError || 'The dub did not finish.');
+
+    const { report, wav } = result;
+    const reportText = JSON.stringify(report, null, 2);
+    if (state.reportUrl) URL.revokeObjectURL(state.reportUrl);
+    state.reportUrl = URL.createObjectURL(new Blob([reportText], { type: 'application/json' }));
+    const issues = [
+      report.collisions && `${report.collisions} collision${report.collisions === 1 ? '' : 's'}`,
+      report.truncated && `${report.truncated} truncated cue${report.truncated === 1 ? '' : 's'}`,
+      report.input_errors && `${report.input_errors} input error${report.input_errors === 1 ? '' : 's'}`,
+    ].filter(Boolean);
+    window.__webcli_result = {
+      ok: report.ok,
+      op: run.op,
+      artifact: { mime: 'audio/wav', name: 'dub.wav', size: wav.byteLength, url: state.wavUrl },
+      error: report.ok ? null : `Dub completed with ${issues.join(', ')}. See the report for details.`,
+      meta: {
+        tool: 'dub.webcli.app',
+        voice: run.voice,
+        tier: run.tier,
+        device: run.device,
+        report,
+        reportArtifact: { mime: 'application/json', name: 'report.json', size: new TextEncoder().encode(reportText).byteLength, url: state.reportUrl },
+      },
+    };
+    document.body.dataset.webcliStatus = report.ok ? 'done' : 'error';
+    if (run.download) {
+      download('dub.wav', wav, 'audio/wav');
+      download('report.json', reportText, 'application/json');
+    }
+  } catch (cause) {
+    const message = cause?.message || String(cause);
+    setStatus(`Failed: ${message}`, 'fail');
+    window.__webcli_result = { ok: false, op: run.op, artifact: null, error: message, meta: { tool: 'dub.webcli.app' } };
+    document.body.dataset.webcliStatus = 'error';
+  }
+}
+
 function drawWave() {
   const { lay, sr, wav } = state.result;
   const canvas = $('wave');
@@ -479,3 +546,4 @@ $('wave').addEventListener('click', (e) => {
   $('player').currentTime = ((e.clientX - r.left) / r.width) * (state.result.lay.total / state.result.sr);
 });
 window.addEventListener('resize', () => state.result && drawWave());
+void runUrlOperation();
